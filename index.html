@@ -1,0 +1,1276 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>StockFlow Pro — Cloudflare Live Inventory &amp; Customer Sales</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css" />
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+  <script src="./skus-master-53.js"></script>
+  <style>
+    body { font-family: 'Segoe UI', system-ui, -apple-system, sans-serif; }
+    .tab-active { background-color: #2563eb; color: #ffffff; }
+    .tab-inactive { background-color: #e2e8f0; color: #334155; }
+    .tab-inactive:hover { background-color: #cbd5e1; }
+    .display-mode-bg { background: #0f172a; color: #f8fafc; }
+    @media print {
+      .no-print { display: none !important; }
+      #printSlipArea { display: block !important; }
+    }
+  </style>
+</head>
+<body class="bg-slate-100 text-slate-800 min-h-screen">
+
+<div id="toastBox" class="fixed top-4 right-4 z-50 flex flex-col gap-2 max-w-sm no-print"></div>
+
+<!-- ==================== LOGIN / SIGNUP SCREEN ==================== -->
+<div id="authScreen" class="min-h-screen flex items-center justify-center p-4 no-print">
+  <div class="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-md overflow-hidden">
+    <div class="bg-slate-900 text-white p-6">
+      <div class="flex items-center justify-between gap-2">
+        <div>
+          <h1 class="text-2xl font-bold tracking-tight"><i class="fa-solid fa-boxes-stacked text-orange-400 mr-2"></i>StockFlow Pro</h1>
+          <p class="text-xs text-slate-300 mt-1">Cloudflare + GitHub Multi-User Stock &amp; Sales</p>
+        </div>
+        <span id="serverStatusBadge" class="text-[11px] font-semibold px-2.5 py-1 rounded-full bg-slate-700 text-slate-200">Checking...</span>
+      </div>
+    </div>
+
+    <div class="p-6">
+      <div id="bindingAlertBox" class="hidden mb-4 p-3.5 rounded-xl bg-amber-50 border border-amber-300 text-xs text-amber-900 space-y-1.5">
+        <div class="font-bold text-sm"><i class="fa-solid fa-triangle-exclamation mr-1"></i>Cloudflare D1 Database Connect Karein</div>
+        <p id="bindingAlertText"></p>
+      </div>
+
+      <div class="grid grid-cols-2 gap-2 mb-4 bg-slate-100 p-1 rounded-xl">
+        <button id="btnShowLogin" onclick="toggleAuthMode('login')" class="py-2 rounded-lg text-sm font-semibold bg-white shadow text-blue-600">Sign In</button>
+        <button id="btnShowSignup" onclick="toggleAuthMode('signup')" class="py-2 rounded-lg text-sm font-semibold text-slate-600">Create Account</button>
+      </div>
+
+      <form id="authForm" onsubmit="handleAuthSubmit(event)" class="space-y-3.5">
+        <div id="signupNameGroup" class="hidden">
+          <label class="block text-xs font-semibold text-slate-600 mb-1">Full Name (Staff / Admin Naam)</label>
+          <input type="text" id="authName" placeholder="e.g. Sandip Rajput" class="w-full px-3.5 py-2.5 border border-slate-300 rounded-lg text-sm focus:ring-2 focus:ring-blue-500 outline-none" />
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-600 mb-1">Email ID / Login ID</label>
+          <input type="email" id="authEmail" required placeholder="e.g. admin@company.com" class="w-full px-3.5 py-2.5 border border-slate-300 rounded-lg text-sm focus:ring-2 focus:ring-blue-500 outline-none" />
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-600 mb-1">Password</label>
+          <input type="password" id="authPassword" required minlength="6" placeholder="Min 6 characters" class="w-full px-3.5 py-2.5 border border-slate-300 rounded-lg text-sm focus:ring-2 focus:ring-blue-500 outline-none" />
+        </div>
+        <button type="submit" id="authSubmitBtn" class="w-full py-2.5 bg-blue-600 hover:bg-blue-700 text-white font-semibold rounded-lg shadow transition">
+          <i class="fa-solid fa-right-to-bracket mr-1.5"></i>Login Karein
+        </button>
+      </form>
+
+      <div id="firstAdminHint" class="hidden mt-4 p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-900">
+        <b>First Time Setup:</b> Upar <b>Create Account</b> par click karke pehla account banayein — pehla user automatically <b>Admin</b> banega.
+      </div>
+      <div id="signupLockNotice" class="hidden mt-4 text-center text-xs text-rose-600 font-semibold">
+        <i class="fa-solid fa-lock mr-1"></i>Public Sign-Up Admin ne lock kar rakha hai.
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ==================== MAIN APP ==================== -->
+<div id="mainApp" class="hidden min-h-screen flex flex-col no-print">
+  <header class="bg-slate-900 text-white shadow-md sticky top-0 z-30">
+    <div class="max-w-7xl mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-3">
+        <div class="w-9 h-9 rounded-lg bg-orange-500 flex items-center justify-center font-bold text-lg">
+          <i class="fa-solid fa-boxes-stacked"></i>
+        </div>
+        <div>
+          <h1 class="text-base sm:text-lg font-bold leading-tight">StockFlow Pro</h1>
+          <div class="flex items-center gap-2 text-[11px] text-slate-300">
+            <span class="inline-flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-emerald-400"></span>Cloudflare D1 Live</span>
+            <span>•</span>
+            <span id="headerUserInfo">User</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-2">
+        <button onclick="syncData(true)" class="px-3 py-1.5 bg-slate-700 hover:bg-slate-600 text-white rounded-lg text-xs font-semibold">
+          <i class="fa-solid fa-rotate mr-1"></i>Sync
+        </button>
+        <button onclick="toggleDisplayMode(true)" class="px-3 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-xs font-semibold">
+          <i class="fa-solid fa-tv mr-1"></i>Live Display
+        </button>
+        <button onclick="exportMasterExcel()" class="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-semibold">
+          <i class="fa-solid fa-file-excel mr-1"></i>Master Excel
+        </button>
+        <button onclick="handleLogout()" class="px-3 py-1.5 bg-rose-600 hover:bg-rose-700 text-white rounded-lg text-xs font-semibold">
+          <i class="fa-solid fa-power-off mr-1"></i>Logout
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="max-w-7xl w-full mx-auto px-4 py-5 flex-1">
+    <!-- KPIs -->
+    <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-5">
+      <div class="bg-white rounded-xl p-4 shadow-sm border border-slate-200 border-l-4 border-l-blue-600">
+        <div class="text-xs font-semibold text-slate-500 uppercase">Total SKUs</div>
+        <div id="kpiSkus" class="text-2xl font-bold text-slate-900 mt-1">0</div>
+      </div>
+      <div class="bg-white rounded-xl p-4 shadow-sm border border-slate-200 border-l-4 border-l-emerald-600">
+        <div class="text-xs font-semibold text-slate-500 uppercase">Available Stock (Pcs)</div>
+        <div id="kpiStock" class="text-2xl font-bold text-emerald-700 mt-1">0</div>
+      </div>
+      <div class="bg-white rounded-xl p-4 shadow-sm border border-slate-200 border-l-4 border-l-rose-600">
+        <div class="text-xs font-semibold text-slate-500 uppercase">Low / Out of Stock</div>
+        <div id="kpiLow" class="text-2xl font-bold text-rose-600 mt-1">0</div>
+      </div>
+      <div class="bg-white rounded-xl p-4 shadow-sm border border-slate-200 border-l-4 border-l-purple-600">
+        <div class="text-xs font-semibold text-slate-500 uppercase">Total Customer Sales</div>
+        <div id="kpiSales" class="text-2xl font-bold text-purple-700 mt-1">0</div>
+      </div>
+    </div>
+
+    <!-- Navigation Tabs -->
+    <div class="flex flex-wrap gap-2 mb-5">
+      <button onclick="switchTab('tabStock', this)" class="nav-tab tab-active px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold transition">
+        <i class="fa-solid fa-layer-group mr-1.5"></i>1. Live Stock (+/-)
+      </button>
+      <button onclick="switchTab('tabAddSku', this)" class="nav-tab tab-inactive px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold transition write-only">
+        <i class="fa-solid fa-plus-circle mr-1.5"></i>2. Add SKU (Single &amp; Bulk)
+      </button>
+      <button onclick="switchTab('tabSale', this)" class="nav-tab tab-inactive px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold transition write-only">
+        <i class="fa-solid fa-cart-shopping mr-1.5"></i>3. Customer Sale Entry
+      </button>
+      <button onclick="switchTab('tabReports', this)" class="nav-tab tab-inactive px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold transition">
+        <i class="fa-solid fa-chart-column mr-1.5"></i>4. Customers, Reports &amp; Backup
+      </button>
+      <button id="btnAdminTab" onclick="switchTab('tabAdmin', this)" class="nav-tab tab-inactive px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold transition hidden">
+        <i class="fa-solid fa-user-shield mr-1.5"></i>5. Staff IDs &amp; Security
+      </button>
+    </div>
+
+    <!-- TAB 1: LIVE STOCK -->
+    <section id="tabStock" class="tab-panel space-y-5">
+      <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-4 sm:p-5 write-only">
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+          <h2 class="text-base font-bold text-slate-800"><i class="fa-solid fa-arrows-up-down text-blue-600 mr-1.5"></i>Quick Stock Plus (+) / Minus (-)</h2>
+          <button onclick="loadPreset53Skus()" class="px-3 py-1.5 bg-amber-500 hover:bg-amber-600 text-white rounded-lg text-xs font-semibold shadow-sm">
+            <i class="fa-solid fa-download mr-1"></i>Load All 53 Screenshot SKUs
+          </button>
+        </div>
+        <div class="grid grid-cols-1 md:grid-cols-12 gap-3">
+          <div class="md:col-span-4">
+            <label class="block text-xs font-semibold text-slate-600 mb-1">SKU / Item Select Karein</label>
+            <input list="skuDatalist" id="pmSkuInput" placeholder="Search ya select karein..." class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm" />
+            <datalist id="skuDatalist"></datalist>
+          </div>
+          <div class="md:col-span-3">
+            <label class="block text-xs font-semibold text-slate-600 mb-1">Action</label>
+            <select id="pmAction" class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm font-semibold">
+              <option value="PLUS">➕ PLUS (Stock In / Maal Aaya)</option>
+              <option value="MINUS">➖ MINUS (Stock Out / Damage)</option>
+            </select>
+          </div>
+          <div class="md:col-span-2">
+            <label class="block text-xs font-semibold text-slate-600 mb-1">Quantity</label>
+            <input type="number" id="pmQty" min="1" placeholder="Qty" class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm" />
+          </div>
+          <div class="md:col-span-3">
+            <label class="block text-xs font-semibold text-slate-600 mb-1">Remark / Challan No.</label>
+            <input type="text" id="pmRemark" placeholder="Optional note..." class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm" />
+          </div>
+        </div>
+        <div class="mt-3 flex justify-end">
+          <button onclick="submitQuickStock()" class="px-5 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-sm font-semibold shadow">
+            <i class="fa-solid fa-check mr-1.5"></i>Update Stock
+          </button>
+        </div>
+      </div>
+
+      <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-4 sm:p-5">
+        <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
+          <h2 class="text-base font-bold text-slate-800"><i class="fa-solid fa-warehouse text-emerald-600 mr-1.5"></i>Live Remaining Stock Sheet</h2>
+          <div class="flex flex-wrap items-center gap-2">
+            <input type="text" id="stockSearch" oninput="renderStockTable()" placeholder="Search SR No / SKU..." class="px-3 py-1.5 border border-slate-300 rounded-lg text-sm w-48 sm:w-60" />
+            <select id="stockCatFilter" onchange="renderStockTable()" class="px-3 py-1.5 border border-slate-300 rounded-lg text-sm">
+              <option value="">All Categories</option>
+            </select>
+            <button onclick="exportStockOnlyExcel()" class="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-semibold">
+              <i class="fa-solid fa-file-excel mr-1"></i>Download Stock Excel
+            </button>
+          </div>
+        </div>
+
+        <div class="overflow-x-auto max-h-[540px] border border-slate-200 rounded-xl">
+          <table class="w-full text-left border-collapse text-xs sm:text-sm">
+            <thead class="bg-slate-800 text-white sticky top-0 z-10">
+              <tr>
+                <th class="px-3 py-2.5">SR</th>
+                <th class="px-3 py-2.5">ITEM NAME / SKU</th>
+                <th class="px-3 py-2.5">Category</th>
+                <th class="px-3 py-2.5 text-center">Opening</th>
+                <th class="px-3 py-2.5 text-center">Total (+)</th>
+                <th class="px-3 py-2.5 text-center">Total (-)</th>
+                <th class="px-3 py-2.5 text-center">Bacha Stock</th>
+                <th class="px-3 py-2.5 text-center">Status</th>
+                <th class="px-3 py-2.5 text-center write-only">Quick +/-</th>
+              </tr>
+            </thead>
+            <tbody id="stockTableBody" class="divide-y divide-slate-200"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 2: ADD SKU -->
+    <section id="tabAddSku" class="tab-panel hidden">
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
+        <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-5">
+          <h2 class="text-base font-bold text-slate-800 mb-4"><i class="fa-solid fa-box-open text-blue-600 mr-1.5"></i>Single SKU Add Karein</h2>
+          <form onsubmit="submitSingleSku(event)" class="space-y-3">
+            <div class="grid grid-cols-2 gap-3">
+              <div>
+                <label class="block text-xs font-semibold text-slate-600 mb-1">SR NO (Blank = Auto)</label>
+                <input type="text" id="sSrNo" placeholder="e.g. 52" class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm" />
+              </div>
+              <div>
+                <label class="block text-xs font-semibold text-slate-600 mb-1">Category</label>
+                <input type="text" id="sCategory" placeholder="e.g. PP Ball Valve" class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm" />
+              </div>
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-600 mb-1">ITEM NAME / SKU *</label>
+              <input type="text" id="sName" required placeholder='e.g. 1/2" ISI MINI SPRINKLER' class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm" />
+            </div>
+            <div class="grid grid-cols-3 gap-3">
+              <div>
+                <label class="block text-xs font-semibold text-slate-600 mb-1">Opening Stock</label>
+                <input type="number" id="sOpening" value="0" min="0" class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm" />
+              </div>
+              <div>
+                <label class="block text-xs font-semibold text-slate-600 mb-1">Low Alert Limit</label>
+                <input type="number" id="sMinAlert" value="20" min="0" class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm" />
+              </div>
+              <div>
+                <label class="block text-xs font-semibold text-slate-600 mb-1">Default Rate (₹)</label>
+                <input type="number" id="sRate" value="0" min="0" step="0.01" class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm" />
+              </div>
+            </div>
+            <button type="submit" class="w-full py-2.5 bg-blue-600 hover:bg-blue-700 text-white rounded-lg font-semibold text-sm shadow">
+              <i class="fa-solid fa-plus mr-1.5"></i>Save Single SKU
+            </button>
+          </form>
+        </div>
+
+        <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-5">
+          <div class="flex items-center justify-between mb-2">
+            <h2 class="text-base font-bold text-slate-800"><i class="fa-solid fa-file-import text-emerald-600 mr-1.5"></i>Bulk SKU Upload (Excel / CSV / Paste)</h2>
+            <button onclick="downloadBulkTemplateExcel()" class="text-xs text-blue-600 hover:underline font-semibold">
+              <i class="fa-solid fa-download mr-1"></i>Sample Excel
+            </button>
+          </div>
+          <p class="text-xs text-slate-500 mb-3">Excel (.xlsx / .csv) file select karein YA Excel se copy-paste karein. Columns: <b>SR NO, ITEM NAME, CATEGORY, OPENING STOCK, MIN ALERT, RATE</b></p>
+          <div class="mb-3">
+            <input type="file" id="bulkFileInput" accept=".xlsx,.xls,.csv,.txt" onchange="handleBulkFile(event)" class="block w-full text-xs text-slate-600 file:mr-3 file:py-2 file:px-4 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-emerald-50 file:text-emerald-700 hover:file:bg-emerald-100 border border-slate-300 rounded-lg p-1.5" />
+          </div>
+          <textarea id="bulkPasteBox" rows="6" placeholder="52, 1/2 MINI SPRINKLER GREEN, Mini Sprinkler, 200, 30, 45&#10;53, PP BALL VALVE 3 INCH TH, PP Ball Valve, 100, 20, 120" class="w-full px-3 py-2 border border-slate-300 rounded-lg text-xs font-mono mb-3"></textarea>
+          <div class="flex flex-wrap gap-2">
+            <button onclick="submitBulkSkus()" class="flex-1 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg font-semibold text-sm shadow">
+              <i class="fa-solid fa-cloud-arrow-up mr-1.5"></i>Import All Bulk SKUs
+            </button>
+            <button onclick="loadPreset53Skus()" class="px-4 py-2.5 bg-amber-500 hover:bg-amber-600 text-white rounded-lg font-semibold text-xs shadow">
+              Load 53 Sheet SKUs
+            </button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 3: CUSTOMER SALE ENTRY -->
+    <section id="tabSale" class="tab-panel hidden space-y-5">
+      <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-5">
+        <h2 class="text-base font-bold text-slate-800 mb-4"><i class="fa-solid fa-receipt text-purple-600 mr-1.5"></i>Customer Sale Entry (Stock Auto-Minus Hoga)</h2>
+
+        <div class="grid grid-cols-1 md:grid-cols-4 gap-3 mb-5 pb-5 border-b border-slate-200">
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">Customer / Party Name *</label>
+            <input list="customerDatalist" id="saleCustName" onchange="autoFillCustomerDetails()" placeholder="Customer select ya type karein" class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm" />
+            <datalist id="customerDatalist"></datalist>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">Mobile Number</label>
+            <input type="text" id="saleCustMobile" placeholder="10-digit mobile" class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">City / Address</label>
+            <input type="text" id="saleCustCity" placeholder="e.g. Ahmedabad / Rajkot" class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">Bill No. / Transport Remark</label>
+            <input type="text" id="saleRemark" placeholder="Challan / Invoice No." class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm" />
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-12 gap-3 items-end mb-4">
+          <div class="md:col-span-5">
+            <label class="block text-xs font-semibold text-slate-600 mb-1">Select SKU *</label>
+            <input list="skuDatalist" id="cartSkuInput" onchange="autoFillSkuRate()" placeholder="Item search karein..." class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm" />
+            <div id="cartStockHint" class="text-[11px] text-slate-500 mt-1"></div>
+          </div>
+          <div class="md:col-span-2">
+            <label class="block text-xs font-semibold text-slate-600 mb-1">Qty Sold *</label>
+            <input type="number" id="cartQty" min="1" placeholder="Qty" class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm" />
+          </div>
+          <div class="md:col-span-3">
+            <label class="block text-xs font-semibold text-slate-600 mb-1">Rate per Pc (₹)</label>
+            <input type="number" id="cartRate" min="0" step="0.01" value="0" class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm" />
+          </div>
+          <div class="md:col-span-2">
+            <button onclick="addToSaleCart()" class="w-full py-2 bg-slate-800 hover:bg-slate-900 text-white rounded-lg text-sm font-semibold">
+              <i class="fa-solid fa-plus mr-1"></i>Add Item
+            </button>
+          </div>
+        </div>
+
+        <div class="overflow-x-auto border border-slate-200 rounded-xl mb-4">
+          <table class="w-full text-left text-xs sm:text-sm">
+            <thead class="bg-slate-100 text-slate-700">
+              <tr>
+                <th class="px-3 py-2">#</th>
+                <th class="px-3 py-2">ITEM NAME</th>
+                <th class="px-3 py-2 text-center">Qty</th>
+                <th class="px-3 py-2 text-right">Rate (₹)</th>
+                <th class="px-3 py-2 text-right">Amount (₹)</th>
+                <th class="px-3 py-2 text-center">Remove</th>
+              </tr>
+            </thead>
+            <tbody id="saleCartBody" class="divide-y divide-slate-200">
+              <tr><td colspan="6" class="text-center py-4 text-slate-400">Abhi bill me koi item add nahi hua hai.</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <div class="text-sm font-bold text-slate-800">
+            Total Items: <span id="cartTotalQty" class="text-blue-600">0</span> pcs &nbsp;|&nbsp;
+            Grand Total: <span id="cartGrandTotal" class="text-emerald-700">₹0.00</span>
+          </div>
+          <button onclick="submitCustomerSale()" class="px-6 py-2.5 bg-purple-600 hover:bg-purple-700 text-white rounded-lg text-sm font-semibold shadow">
+            <i class="fa-solid fa-floppy-disk mr-1.5"></i>Save Customer Sale &amp; Deduct Stock
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 4: REPORTS & BACKUP -->
+    <section id="tabReports" class="tab-panel hidden space-y-5">
+      <div class="bg-gradient-to-r from-slate-900 to-slate-800 text-white rounded-xl p-5 shadow flex flex-wrap items-center justify-between gap-4">
+        <div>
+          <h2 class="text-base font-bold"><i class="fa-solid fa-shield-halved text-emerald-400 mr-1.5"></i>Data Security, Excel Reports &amp; Backup Center</h2>
+          <p class="text-xs text-slate-300 mt-1">Roz closing par JSON Backup download karke Google Drive me safe rakhein. Admin kabhi bhi 1 click me restore kar sakta hai.</p>
+        </div>
+        <div class="flex flex-wrap gap-2">
+          <button onclick="exportMasterExcel()" class="px-3.5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-semibold">
+            <i class="fa-solid fa-file-excel mr-1"></i>Master 4-Sheet Excel
+          </button>
+          <button onclick="downloadJsonBackup()" class="px-3.5 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-xs font-semibold">
+            <i class="fa-solid fa-database mr-1"></i>Download Full JSON Backup
+          </button>
+          <label id="restoreBackupWrap" class="hidden cursor-pointer px-3.5 py-2 bg-amber-500 hover:bg-amber-600 text-white rounded-lg text-xs font-semibold">
+            <i class="fa-solid fa-upload mr-1"></i>Restore JSON (Admin)
+            <input type="file" accept=".json" onchange="restoreJsonBackup(event)" class="hidden" />
+          </label>
+        </div>
+      </div>
+
+      <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-5">
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+          <h3 class="text-base font-bold text-slate-800"><i class="fa-solid fa-users text-blue-600 mr-1.5"></i>Customer Directory (Party-Wise Total)</h3>
+          <input type="text" id="custDirSearch" oninput="renderCustomerDirectory()" placeholder="Search Customer / City..." class="px-3 py-1.5 border border-slate-300 rounded-lg text-sm w-56" />
+        </div>
+        <div class="overflow-x-auto max-h-72 border border-slate-200 rounded-xl">
+          <table class="w-full text-left text-xs sm:text-sm">
+            <thead class="bg-slate-100 text-slate-700 sticky top-0">
+              <tr>
+                <th class="px-3 py-2">Customer Name</th>
+                <th class="px-3 py-2">Mobile</th>
+                <th class="px-3 py-2">City</th>
+                <th class="px-3 py-2 text-center">Total Entries</th>
+                <th class="px-3 py-2 text-center">Total Qty Sold</th>
+                <th class="px-3 py-2 text-right">Total Amount (₹)</th>
+                <th class="px-3 py-2 text-center">Report</th>
+              </tr>
+            </thead>
+            <tbody id="custDirBody" class="divide-y divide-slate-200"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-5">
+        <div class="flex flex-wrap items-center justify-between gap-3 mb-3">
+          <h3 class="text-base font-bold text-slate-800"><i class="fa-solid fa-file-invoice text-purple-600 mr-1.5"></i>Detailed Customer Sales Report</h3>
+          <button onclick="exportFilteredSalesExcel()" class="px-3.5 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-semibold">
+            <i class="fa-solid fa-download mr-1"></i>Download Filtered Sales Excel
+          </button>
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-4 gap-2.5 mb-3">
+          <input type="text" id="repSearch" oninput="renderSalesReport()" placeholder="Filter Customer / SKU / User..." class="px-3 py-1.5 border border-slate-300 rounded-lg text-xs sm:text-sm" />
+          <input type="date" id="repFromDate" onchange="renderSalesReport()" class="px-3 py-1.5 border border-slate-300 rounded-lg text-xs sm:text-sm" />
+          <input type="date" id="repToDate" onchange="renderSalesReport()" class="px-3 py-1.5 border border-slate-300 rounded-lg text-xs sm:text-sm" />
+          <button onclick="clearReportFilters()" class="px-3 py-1.5 bg-slate-200 hover:bg-slate-300 text-slate-700 rounded-lg text-xs font-semibold">Reset Filters</button>
+        </div>
+        <div class="overflow-x-auto max-h-96 border border-slate-200 rounded-xl">
+          <table class="w-full text-left text-xs sm:text-sm">
+            <thead class="bg-slate-800 text-white sticky top-0">
+              <tr>
+                <th class="px-3 py-2">Date &amp; Time</th>
+                <th class="px-3 py-2">Customer</th>
+                <th class="px-3 py-2">City</th>
+                <th class="px-3 py-2">Item / SKU</th>
+                <th class="px-3 py-2 text-center">Qty</th>
+                <th class="px-3 py-2 text-right">Rate</th>
+                <th class="px-3 py-2 text-right">Total (₹)</th>
+                <th class="px-3 py-2">Remark</th>
+                <th class="px-3 py-2">Entry By</th>
+              </tr>
+            </thead>
+            <tbody id="salesReportBody" class="divide-y divide-slate-200"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-5">
+        <h3 class="text-base font-bold text-slate-800 mb-3"><i class="fa-solid fa-clock-rotate-left text-amber-600 mr-1.5"></i>Recent Stock Audit Log (Kisne Kya Entry Ki)</h3>
+        <div class="overflow-x-auto max-h-80 border border-slate-200 rounded-xl">
+          <table class="w-full text-left text-xs sm:text-sm">
+            <thead class="bg-slate-100 text-slate-700 sticky top-0">
+              <tr>
+                <th class="px-3 py-2">Date &amp; Time</th>
+                <th class="px-3 py-2">SKU</th>
+                <th class="px-3 py-2 text-center">Type</th>
+                <th class="px-3 py-2 text-center">Qty</th>
+                <th class="px-3 py-2 text-center">Balance After</th>
+                <th class="px-3 py-2">Customer / Remark</th>
+                <th class="px-3 py-2">Entry By</th>
+              </tr>
+            </thead>
+            <tbody id="auditLogsBody" class="divide-y divide-slate-200"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 5: ADMIN -->
+    <section id="tabAdmin" class="tab-panel hidden space-y-5">
+      <div class="grid grid-cols-1 lg:grid-cols-3 gap-5">
+        <div class="lg:col-span-2 bg-white rounded-xl shadow-sm border border-slate-200 p-5">
+          <h2 class="text-base font-bold text-slate-800 mb-3"><i class="fa-solid fa-users-gear text-blue-600 mr-1.5"></i>Registered Staff &amp; Role Permissions (15–20 Users)</h2>
+          <p class="text-xs text-slate-500 mb-3"><b>Admin:</b> Full access + Restore + Security. <b>Staff:</b> Stock +/-, SKU Add, Customer Sale (purana data delete nahi kar sakte). <b>Viewer:</b> Sirf read-only.</p>
+          <div class="overflow-x-auto border border-slate-200 rounded-xl">
+            <table class="w-full text-left text-xs sm:text-sm">
+              <thead class="bg-slate-800 text-white">
+                <tr>
+                  <th class="px-3 py-2">Name</th>
+                  <th class="px-3 py-2">Email</th>
+                  <th class="px-3 py-2">Role</th>
+                  <th class="px-3 py-2">Status</th>
+                </tr>
+              </thead>
+              <tbody id="adminUsersBody" class="divide-y divide-slate-200"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-5 h-fit">
+          <h3 class="text-sm font-bold text-slate-800 mb-2"><i class="fa-solid fa-lock text-rose-600 mr-1.5"></i>Security Controls</h3>
+          <p class="text-xs text-slate-500 mb-3">Sabhi 15–20 staff ke account banne ke baad Public Sign-Up lock kar dein taaki koi bahar wala register na kar sake.</p>
+          <label class="flex items-center justify-between p-3 bg-slate-50 border border-slate-200 rounded-xl cursor-pointer">
+            <span class="text-xs font-bold text-slate-700">Lock Public Sign-Up</span>
+            <input type="checkbox" id="toggleSignupLock" onchange="saveSignupLock()" class="w-4 h-4 accent-rose-600" />
+          </label>
+        </div>
+      </div>
+    </section>
+  </main>
+</div>
+
+<!-- FULL-SCREEN LIVE DISPLAY -->
+<div id="displayModeOverlay" class="hidden fixed inset-0 z-50 display-mode-bg flex flex-col p-4 sm:p-6 overflow-hidden no-print">
+  <div class="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-slate-700">
+    <div>
+      <h2 class="text-xl sm:text-2xl font-bold text-white"><i class="fa-solid fa-tv text-orange-400 mr-2"></i>LIVE WAREHOUSE STOCK BOARD</h2>
+      <p id="displayLastSync" class="text-xs text-slate-400 mt-0.5">Auto-syncing every 10s</p>
+    </div>
+    <div class="flex items-center gap-3">
+      <input type="text" id="displaySearch" oninput="renderDisplayBoard()" placeholder="Filter item..." class="px-3 py-1.5 rounded-lg bg-slate-800 border border-slate-600 text-white text-sm w-48" />
+      <button onclick="toggleDisplayMode(false)" class="px-4 py-2 bg-rose-600 hover:bg-rose-700 text-white rounded-lg text-sm font-bold">
+        <i class="fa-solid fa-xmark mr-1"></i>Exit Display
+      </button>
+    </div>
+  </div>
+  <div class="flex-1 overflow-auto mt-4 rounded-xl border border-slate-700">
+    <table class="w-full text-left text-base sm:text-lg">
+      <thead class="bg-slate-800 text-slate-300 sticky top-0">
+        <tr>
+          <th class="px-4 py-3">SR</th>
+          <th class="px-4 py-3">ITEM NAME / SKU</th>
+          <th class="px-4 py-3">CATEGORY</th>
+          <th class="px-4 py-3 text-center">REMAINING STOCK</th>
+          <th class="px-4 py-3 text-center">STATUS</th>
+        </tr>
+      </thead>
+      <tbody id="displayBoardBody" class="divide-y divide-slate-800"></tbody>
+    </table>
+  </div>
+</div>
+
+<div id="printSlipArea" class="hidden p-6 bg-white text-black max-w-2xl mx-auto"></div>
+
+<script>
+// =========================================================================
+// [API CLIENT — TALKS TO CLOUDFLARE PAGES FUNCTION /api]
+// =========================================================================
+const TOKEN_KEY = 'stockflow_cf_token_v1';
+let AUTH_TOKEN = localStorage.getItem(TOKEN_KEY) || '';
+let CURRENT_USER = null;
+let APP_SETTINGS = { signupLocked: false };
+let STATE = { skus: [], customers: [], sales: [], logs: [], users: [] };
+let SALE_CART = [];
+let AUTH_TAB = 'login';
+let POLL_TIMER = null;
+
+async function apiCall(action, payload = null, method = 'POST') {
+  const headers = { 'Content-Type': 'application/json' };
+  if (AUTH_TOKEN) headers['Authorization'] = 'Bearer ' + AUTH_TOKEN;
+  const url = method === 'GET' ? `/api?action=${encodeURIComponent(action)}` : '/api';
+  const opts = { method, headers };
+  if (method === 'POST') opts.body = JSON.stringify({ action, ...(payload || {}) });
+
+  const res = await fetch(url, opts);
+  const text = await res.text();
+  let data;
+  try { data = JSON.parse(text); }
+  catch {
+    throw new Error('Cloudflare Pages Function (/api) active nahi hai. Ensure karein ki site Cloudflare Pages par hosted hai aur functions/api.js upload hui hai.');
+  }
+  if (!res.ok || !data.ok) {
+    if (data.code === 'UNAUTHORIZED') handleLogout(true);
+    const err = new Error(data.error || 'Server error');
+    err.code = data.code;
+    throw err;
+  }
+  return data;
+}
+
+async function initApp() {
+  const badge = document.getElementById('serverStatusBadge');
+  const alertBox = document.getElementById('bindingAlertBox');
+  const alertText = document.getElementById('bindingAlertText');
+
+  try {
+    const h = await apiCall('health', null, 'GET');
+    badge.textContent = 'Cloudflare D1 Live';
+    badge.className = 'text-[11px] font-semibold px-2.5 py-1 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-400/40';
+    alertBox.classList.add('hidden');
+    APP_SETTINGS.signupLocked = !!h.signupLocked;
+    document.getElementById('signupLockNotice').classList.toggle('hidden', !h.signupLocked);
+    if (!h.hasAdmin) {
+      document.getElementById('firstAdminHint').classList.remove('hidden');
+      toggleAuthMode('signup');
+    }
+    if (AUTH_TOKEN) {
+      await syncData(false);
+    }
+  } catch (err) {
+    badge.textContent = 'Setup Pending';
+    badge.className = 'text-[11px] font-semibold px-2.5 py-1 rounded-full bg-amber-500/20 text-amber-300 border border-amber-400/40';
+    alertBox.classList.remove('hidden');
+    alertText.textContent = err.message;
+  }
+}
+
+function toggleAuthMode(mode) {
+  if (mode === 'signup' && APP_SETTINGS.signupLocked) {
+    return toast('Admin ne Public Sign-Up lock kar rakha hai.', false);
+  }
+  AUTH_TAB = mode;
+  document.getElementById('signupNameGroup').classList.toggle('hidden', mode !== 'signup');
+  document.getElementById('authName').required = (mode === 'signup');
+  document.getElementById('authSubmitBtn').innerHTML = mode === 'signup'
+    ? '<i class="fa-solid fa-user-plus mr-1.5"></i>Account Banayein'
+    : '<i class="fa-solid fa-right-to-bracket mr-1.5"></i>Login Karein';
+  document.getElementById('btnShowLogin').className = mode === 'login'
+    ? 'py-2 rounded-lg text-sm font-semibold bg-white shadow text-blue-600'
+    : 'py-2 rounded-lg text-sm font-semibold text-slate-600';
+  document.getElementById('btnShowSignup').className = mode === 'signup'
+    ? 'py-2 rounded-lg text-sm font-semibold bg-white shadow text-blue-600'
+    : 'py-2 rounded-lg text-sm font-semibold text-slate-600';
+}
+
+async function handleAuthSubmit(e) {
+  e.preventDefault();
+  const email = document.getElementById('authEmail').value.trim();
+  const password = document.getElementById('authPassword').value;
+  const name = document.getElementById('authName').value.trim();
+
+  try {
+    const res = await apiCall(AUTH_TAB, { email, password, name });
+    AUTH_TOKEN = res.token;
+    localStorage.setItem(TOKEN_KEY, AUTH_TOKEN);
+    CURRENT_USER = res.user;
+    toast(AUTH_TAB === 'signup' ? `Account ban gaya! Role: ${res.user.role}` : `Welcome ${res.user.name}!`, true);
+    await syncData(false);
+  } catch (err) {
+    toast(err.message, false);
+  }
+}
+
+function handleLogout(silent = false) {
+  AUTH_TOKEN = '';
+  CURRENT_USER = null;
+  localStorage.removeItem(TOKEN_KEY);
+  if (POLL_TIMER) clearInterval(POLL_TIMER);
+  document.getElementById('mainApp').classList.add('hidden');
+  document.getElementById('authScreen').classList.remove('hidden');
+  if (!silent) toast('Logged out.', true);
+}
+
+async function syncData(showToast = false) {
+  try {
+    const data = await apiCall('sync', {}, 'POST');
+    CURRENT_USER = data.user;
+    APP_SETTINGS = data.settings || { signupLocked: false };
+    STATE = {
+      skus: data.skus || [],
+      customers: data.customers || [],
+      sales: data.sales || [],
+      logs: data.logs || [],
+      users: data.users || []
+    };
+    enterMainApp();
+    if (showToast) toast('Live data sync ho gaya!', true);
+  } catch (err) {
+    if (showToast) toast(err.message, false);
+  }
+}
+
+function enterMainApp() {
+  document.getElementById('authScreen').classList.add('hidden');
+  document.getElementById('mainApp').classList.remove('hidden');
+  document.getElementById('headerUserInfo').textContent = `${CURRENT_USER.name} (${CURRENT_USER.role})`;
+
+  const isAdmin = CURRENT_USER.role === 'Admin';
+  const canWrite = CURRENT_USER.role === 'Admin' || CURRENT_USER.role === 'Staff';
+
+  document.getElementById('btnAdminTab').classList.toggle('hidden', !isAdmin);
+  document.getElementById('restoreBackupWrap').classList.toggle('hidden', !isAdmin);
+  document.querySelectorAll('.write-only').forEach(el => el.classList.toggle('hidden', !canWrite));
+  const lockToggle = document.getElementById('toggleSignupLock');
+  if (lockToggle) lockToggle.checked = !!APP_SETTINGS.signupLocked;
+
+  renderAllUI();
+
+  if (!POLL_TIMER) {
+    POLL_TIMER = setInterval(() => {
+      if (AUTH_TOKEN && document.visibilityState === 'visible') syncData(false);
+    }, 10000);
+  }
+}
+
+// =========================================================================
+// [SKUS — SINGLE, BULK & 53 PRESET]
+// =========================================================================
+async function submitSingleSku(e) {
+  e.preventDefault();
+  try {
+    const res = await apiCall('add_skus', {
+      items: [{
+        srNo: document.getElementById('sSrNo').value,
+        itemName: document.getElementById('sName').value,
+        category: document.getElementById('sCategory').value || 'General',
+        opening: document.getElementById('sOpening').value,
+        minAlert: document.getElementById('sMinAlert').value,
+        rate: document.getElementById('sRate').value
+      }]
+    });
+    toast(res.message, true);
+    document.getElementById('sSrNo').value = '';
+    document.getElementById('sName').value = '';
+    await syncData(false);
+  } catch (err) {
+    toast(err.message, false);
+  }
+}
+
+async function loadPreset53Skus() {
+  if (!window.STOCKFLOW_PRESET_SKUS || !window.STOCKFLOW_PRESET_SKUS.length) {
+    return toast('skus-master-53.js file nahi mili.', false);
+  }
+  try {
+    const res = await apiCall('add_skus', { items: window.STOCKFLOW_PRESET_SKUS });
+    toast(res.message, true);
+    await syncData(false);
+  } catch (err) {
+    toast(err.message, false);
+  }
+}
+
+function handleBulkFile(e) {
+  const file = e.target.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = (ev) => {
+    try {
+      const data = new Uint8Array(ev.target.result);
+      const wb = XLSX.read(data, { type: 'array' });
+      const ws = wb.Sheets[wb.SheetNames[0]];
+      const rows = XLSX.utils.sheet_to_json(ws, { header: 1 });
+      const lines = [];
+      rows.forEach((r, idx) => {
+        if (!r || !r.length) return;
+        const joined = r.map(c => String(c ?? '').trim());
+        if (idx === 0 && joined.join(' ').toLowerCase().includes('item name')) return;
+        if (joined.every(x => !x)) return;
+        lines.push(joined.join('\t'));
+      });
+      document.getElementById('bulkPasteBox').value = lines.join('\n');
+      toast(`${lines.length} rows load ho gayi. Ab "Import All Bulk SKUs" dabayein.`, true);
+    } catch (err) {
+      toast('File read error: ' + err.message, false);
+    }
+  };
+  reader.readAsArrayBuffer(file);
+}
+
+async function submitBulkSkus() {
+  const raw = document.getElementById('bulkPasteBox').value.trim();
+  if (!raw) return toast('Excel/CSV file chunein ya niche paste karein.', false);
+  const lines = raw.split(/\r?\n/).filter(l => l.trim());
+  const items = lines.map(line => {
+    const parts = line.includes('\t') ? line.split('\t') : line.split(',');
+    if (parts.length === 1) return { itemName: parts[0].trim() };
+    return {
+      srNo: parts[0], itemName: parts[1], category: parts[2] || 'General',
+      opening: parts[3] || 0, minAlert: parts[4] || 20, rate: parts[5] || 0
+    };
+  });
+  try {
+    const res = await apiCall('add_skus', { items });
+    toast(res.message, true);
+    document.getElementById('bulkPasteBox').value = '';
+    document.getElementById('bulkFileInput').value = '';
+    await syncData(false);
+  } catch (err) {
+    toast(err.message, false);
+  }
+}
+
+// =========================================================================
+// [STOCK PLUS / MINUS]
+// =========================================================================
+async function adjustStock(skuId, type, qty, remark) {
+  try {
+    const res = await apiCall('adjust_stock', { skuId, type, qty: Number(qty), remark });
+    toast(res.message, true);
+    await syncData(false);
+  } catch (err) {
+    toast(err.message, false);
+  }
+}
+
+async function submitQuickStock() {
+  const name = document.getElementById('pmSkuInput').value.trim();
+  const type = document.getElementById('pmAction').value;
+  const qty = document.getElementById('pmQty').value;
+  const remark = document.getElementById('pmRemark').value.trim();
+  const sku = STATE.skus.find(s => s.itemName.toLowerCase() === name.toLowerCase());
+  if (!sku) return toast('List me se sahi SKU select karein.', false);
+  await adjustStock(sku.id, type, qty, remark);
+  document.getElementById('pmQty').value = '';
+  document.getElementById('pmRemark').value = '';
+}
+
+function inlineQuickAdjust(skuId, type) {
+  const sku = STATE.skus.find(s => s.id === skuId);
+  if (!sku) return;
+  const label = type === 'PLUS' ? '➕ PLUS (Stock In)' : '➖ MINUS (Stock Out)';
+  const qty = prompt(`${label}\nItem: ${sku.itemName}\nCurrent Stock: ${sku.current}\n\nQuantity dalein:`);
+  if (!qty) return;
+  const remark = prompt('Remark / Challan No. (Optional):') || '-';
+  adjustStock(skuId, type, qty, remark);
+}
+
+// =========================================================================
+// [CUSTOMER SALES]
+// =========================================================================
+function autoFillCustomerDetails() {
+  const val = document.getElementById('saleCustName').value.trim().toLowerCase();
+  const c = STATE.customers.find(x => x.name.toLowerCase() === val);
+  if (c) {
+    document.getElementById('saleCustMobile').value = c.mobile || '';
+    document.getElementById('saleCustCity').value = c.city || '';
+  }
+}
+
+function autoFillSkuRate() {
+  const val = document.getElementById('cartSkuInput').value.trim().toLowerCase();
+  const s = STATE.skus.find(x => x.itemName.toLowerCase() === val);
+  const hint = document.getElementById('cartStockHint');
+  if (s) {
+    hint.textContent = `Available Stock: ${s.current} pcs`;
+    hint.className = s.current <= s.minAlert ? 'text-[11px] text-rose-600 font-bold mt-1' : 'text-[11px] text-emerald-600 font-semibold mt-1';
+    if (s.rate) document.getElementById('cartRate').value = s.rate;
+  } else {
+    hint.textContent = '';
+  }
+}
+
+function addToSaleCart() {
+  const name = document.getElementById('cartSkuInput').value.trim();
+  const qty = Number(document.getElementById('cartQty').value);
+  const rate = Math.max(0, Number(document.getElementById('cartRate').value) || 0);
+  const sku = STATE.skus.find(s => s.itemName.toLowerCase() === name.toLowerCase());
+  if (!sku) return toast('Sahi SKU select karein.', false);
+  if (!qty || qty <= 0) return toast('Valid Quantity dalein.', false);
+
+  const inCart = SALE_CART.filter(i => i.skuId === sku.id).reduce((a, b) => a + b.qty, 0);
+  if (sku.current < inCart + qty) return toast(`Stock kam hai! Available: ${sku.current} pcs`, false);
+
+  SALE_CART.push({ skuId: sku.id, srNo: sku.srNo, itemName: sku.itemName, qty, rate, amount: qty * rate });
+  document.getElementById('cartSkuInput').value = '';
+  document.getElementById('cartQty').value = '';
+  document.getElementById('cartStockHint').textContent = '';
+  renderSaleCart();
+}
+
+function removeCartItem(idx) {
+  SALE_CART.splice(idx, 1);
+  renderSaleCart();
+}
+
+function renderSaleCart() {
+  const tbody = document.getElementById('saleCartBody');
+  if (!SALE_CART.length) {
+    tbody.innerHTML = '<tr><td colspan="6" class="text-center py-4 text-slate-400">Abhi bill me koi item add nahi hua hai.</td></tr>';
+    document.getElementById('cartTotalQty').textContent = '0';
+    document.getElementById('cartGrandTotal').textContent = '₹0.00';
+    return;
+  }
+  let tQty = 0, tAmt = 0;
+  tbody.innerHTML = SALE_CART.map((item, idx) => {
+    tQty += item.qty; tAmt += item.amount;
+    return `<tr>
+      <td class="px-3 py-2">${idx + 1}</td>
+      <td class="px-3 py-2 font-semibold">${esc(item.itemName)}</td>
+      <td class="px-3 py-2 text-center font-bold">${item.qty}</td>
+      <td class="px-3 py-2 text-right">${item.rate.toFixed(2)}</td>
+      <td class="px-3 py-2 text-right font-bold">₹${item.amount.toFixed(2)}</td>
+      <td class="px-3 py-2 text-center"><button onclick="removeCartItem(${idx})" class="text-rose-600 hover:text-rose-800"><i class="fa-solid fa-trash"></i></button></td>
+    </tr>`;
+  }).join('');
+  document.getElementById('cartTotalQty').textContent = tQty;
+  document.getElementById('cartGrandTotal').textContent = '₹' + tAmt.toFixed(2);
+}
+
+async function submitCustomerSale() {
+  const customerName = document.getElementById('saleCustName').value.trim();
+  const mobile = document.getElementById('saleCustMobile').value.trim();
+  const city = document.getElementById('saleCustCity').value.trim();
+  const remark = document.getElementById('saleRemark').value.trim() || '-';
+
+  if (!customerName) return toast('Customer ka naam likhein.', false);
+  if (!SALE_CART.length) return toast('Kam se kam 1 SKU bill me add karein.', false);
+
+  try {
+    const res = await apiCall('customer_sale', { customerName, mobile, city, remark, items: SALE_CART });
+    const copy = [...SALE_CART];
+    SALE_CART = [];
+    renderSaleCart();
+    document.getElementById('saleRemark').value = '';
+    toast(res.message, true);
+    await syncData(false);
+    if (confirm('Sale save ho gayi! Kya aap iska Dispatch Slip print karna chahte hain?')) {
+      printDispatchSlip(customerName, mobile, city, remark, nowFormatted(), copy);
+    }
+  } catch (err) {
+    toast(err.message, false);
+  }
+}
+
+function printDispatchSlip(cust, mob, city, rem, dt, items) {
+  const area = document.getElementById('printSlipArea');
+  const totalQty = items.reduce((a, b) => a + b.qty, 0);
+  const totalAmt = items.reduce((a, b) => a + b.amount, 0);
+  area.innerHTML = `
+    <div style="border:2px solid #000; padding:16px;">
+      <h2 style="margin:0; text-align:center; font-size:20px;">DISPATCH / SALE SLIP</h2>
+      <hr style="margin:10px 0;">
+      <p style="margin:4px 0;"><b>Date:</b> ${esc(dt)} &nbsp;&nbsp; <b>Entry By:</b> ${esc(CURRENT_USER.name)}</p>
+      <p style="margin:4px 0;"><b>Customer:</b> ${esc(cust)} &nbsp;|&nbsp; <b>Mobile:</b> ${esc(mob)} &nbsp;|&nbsp; <b>City:</b> ${esc(city)}</p>
+      <p style="margin:4px 0;"><b>Remark / Bill No:</b> ${esc(rem)}</p>
+      <table style="width:100%; border-collapse:collapse; margin-top:12px; font-size:13px;" border="1">
+        <thead><tr style="background:#eee;">
+          <th style="padding:6px;">#</th><th style="padding:6px;">Item Name</th><th style="padding:6px;">Qty</th><th style="padding:6px;">Rate</th><th style="padding:6px;">Total</th>
+        </tr></thead>
+        <tbody>
+          ${items.map((i, idx) => `<tr>
+            <td style="padding:6px; text-align:center;">${idx + 1}</td>
+            <td style="padding:6px;">${esc(i.itemName)}</td>
+            <td style="padding:6px; text-align:center;">${i.qty}</td>
+            <td style="padding:6px; text-align:right;">${i.rate.toFixed(2)}</td>
+            <td style="padding:6px; text-align:right;">${i.amount.toFixed(2)}</td>
+          </tr>`).join('')}
+        </tbody>
+      </table>
+      <p style="text-align:right; font-weight:bold; margin-top:12px;">Total Qty: ${totalQty} pcs &nbsp;|&nbsp; Grand Total: ₹${totalAmt.toFixed(2)}</p>
+    </div>`;
+  window.print();
+}
+
+// =========================================================================
+// [UI RENDERING & DISPLAY BOARD]
+// =========================================================================
+function esc(str) {
+  return String(str ?? '').replace(/[&<>"']/g, m => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[m]));
+}
+function nowFormatted() {
+  const d = new Date(), p = n => String(n).padStart(2, '0');
+  return `${p(d.getDate())}-${p(d.getMonth() + 1)}-${d.getFullYear()} ${p(d.getHours())}:${p(d.getMinutes())}`;
+}
+function todayISO() {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+function renderAllUI() {
+  updateKPIs();
+  updateDatalistsAndCategories();
+  renderStockTable();
+  renderCustomerDirectory();
+  renderSalesReport();
+  renderAuditLogs();
+  renderAdminUsers();
+  if (!document.getElementById('displayModeOverlay').classList.contains('hidden')) renderDisplayBoard();
+}
+
+function updateKPIs() {
+  document.getElementById('kpiSkus').textContent = STATE.skus.length;
+  let totalStock = 0, low = 0;
+  STATE.skus.forEach(s => {
+    totalStock += Number(s.current || 0);
+    if (Number(s.current || 0) <= Number(s.minAlert || 0)) low++;
+  });
+  document.getElementById('kpiStock').textContent = totalStock.toLocaleString('en-IN');
+  document.getElementById('kpiLow').textContent = low;
+  document.getElementById('kpiSales').textContent = STATE.sales.length;
+}
+
+function updateDatalistsAndCategories() {
+  const sorted = [...STATE.skus].sort((a, b) => String(a.srNo).localeCompare(String(b.srNo), undefined, { numeric: true }));
+  document.getElementById('skuDatalist').innerHTML = sorted.map(s => `<option value="${esc(s.itemName)}">Stock: ${s.current} pcs</option>`).join('');
+  document.getElementById('customerDatalist').innerHTML = STATE.customers.map(c => `<option value="${esc(c.name)}">${esc(c.city || '')}</option>`).join('');
+
+  const catSel = document.getElementById('stockCatFilter');
+  const prevCat = catSel.value;
+  const cats = [...new Set(STATE.skus.map(s => s.category || 'General'))].sort();
+  catSel.innerHTML = '<option value="">All Categories</option>' + cats.map(c => `<option value="${esc(c)}">${esc(c)}</option>`).join('');
+  catSel.value = prevCat;
+}
+
+function renderStockTable() {
+  const q = document.getElementById('stockSearch').value.trim().toLowerCase();
+  const cat = document.getElementById('stockCatFilter').value;
+  const canWrite = CURRENT_USER && (CURRENT_USER.role === 'Admin' || CURRENT_USER.role === 'Staff');
+
+  const filtered = [...STATE.skus]
+    .sort((a, b) => String(a.srNo).localeCompare(String(b.srNo), undefined, { numeric: true }))
+    .filter(s => (!q || s.itemName.toLowerCase().includes(q) || String(s.srNo).toLowerCase().includes(q)) && (!cat || (s.category || 'General') === cat));
+
+  const tbody = document.getElementById('stockTableBody');
+  if (!filtered.length) {
+    tbody.innerHTML = '<tr><td colspan="9" class="text-center py-8 text-slate-400">Koi SKU nahi mila. Upar <b>"Load All 53 Screenshot SKUs"</b> par click karein!</td></tr>';
+    return;
+  }
+
+  tbody.innerHTML = filtered.map(s => {
+    const isOut = s.current <= 0, isLow = s.current > 0 && s.current <= s.minAlert;
+    const badge = isOut
+      ? '<span class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-rose-100 text-rose-700">OUT</span>'
+      : isLow
+        ? '<span class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-amber-100 text-amber-800">LOW</span>'
+        : '<span class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-emerald-100 text-emerald-700">OK</span>';
+    return `<tr class="${isOut ? 'bg-rose-50/70' : isLow ? 'bg-amber-50/50' : 'hover:bg-slate-50'}">
+      <td class="px-3 py-2 font-semibold text-slate-500">${esc(s.srNo)}</td>
+      <td class="px-3 py-2 font-bold text-slate-800">${esc(s.itemName)}</td>
+      <td class="px-3 py-2 text-slate-600">${esc(s.category)}</td>
+      <td class="px-3 py-2 text-center">${s.opening}</td>
+      <td class="px-3 py-2 text-center text-emerald-700 font-semibold">+${s.totalIn}</td>
+      <td class="px-3 py-2 text-center text-rose-600 font-semibold">-${s.totalOut}</td>
+      <td class="px-3 py-2 text-center font-extrabold text-base text-slate-900">${s.current}</td>
+      <td class="px-3 py-2 text-center">${badge}</td>
+      <td class="px-3 py-2 text-center ${canWrite ? '' : 'hidden'}">
+        <div class="inline-flex gap-1">
+          <button onclick="inlineQuickAdjust('${s.id}','PLUS')" class="px-2 py-1 bg-emerald-600 hover:bg-emerald-700 text-white rounded text-xs font-bold">+</button>
+          <button onclick="inlineQuickAdjust('${s.id}','MINUS')" class="px-2 py-1 bg-rose-600 hover:bg-rose-700 text-white rounded text-xs font-bold">-</button>
+        </div>
+      </td>
+    </tr>`;
+  }).join('');
+}
+
+function renderCustomerDirectory() {
+  const q = document.getElementById('custDirSearch').value.trim().toLowerCase();
+  const map = {};
+  STATE.customers.forEach(c => { map[c.name.toLowerCase()] = { name: c.name, mobile: c.mobile || '-', city: c.city || '-', count: 0, qty: 0, total: 0 }; });
+  STATE.sales.forEach(s => {
+    const k = String(s.customerName || '').toLowerCase();
+    if (!map[k]) map[k] = { name: s.customerName, mobile: s.mobile || '-', city: s.city || '-', count: 0, qty: 0, total: 0 };
+    map[k].count += 1; map[k].qty += Number(s.qty || 0); map[k].total += Number(s.total || 0);
+  });
+  const list = Object.values(map).filter(c => !q || c.name.toLowerCase().includes(q) || c.city.toLowerCase().includes(q)).sort((a, b) => b.qty - a.qty);
+  const tbody = document.getElementById('custDirBody');
+  if (!list.length) {
+    tbody.innerHTML = '<tr><td colspan="7" class="text-center py-5 text-slate-400">Abhi koi customer sale entry nahi hui hai.</td></tr>';
+    return;
+  }
+  tbody.innerHTML = list.map(c => `<tr>
+    <td class="px-3 py-2 font-bold text-slate-800">${esc(c.name)}</td>
+    <td class="px-3 py-2">${esc(c.mobile)}</td>
+    <td class="px-3 py-2">${esc(c.city)}</td>
+    <td class="px-3 py-2 text-center">${c.count}</td>
+    <td class="px-3 py-2 text-center font-bold text-blue-700">${c.qty}</td>
+    <td class="px-3 py-2 text-right font-bold text-emerald-700">₹${c.total.toFixed(2)}</td>
+    <td class="px-3 py-2 text-center">
+      <button onclick="exportSingleCustomerExcel('${esc(c.name).replace(/'/g, "\\'")}')" class="px-2.5 py-1 bg-emerald-600 hover:bg-emerald-700 text-white rounded text-xs font-semibold">
+        <i class="fa-solid fa-file-excel mr-1"></i>Excel
+      </button>
+    </td>
+  </tr>`).join('');
+}
+
+function getFilteredSales() {
+  const q = document.getElementById('repSearch').value.trim().toLowerCase();
+  const from = document.getElementById('repFromDate').value;
+  const to = document.getElementById('repToDate').value;
+  return STATE.sales.filter(s => {
+    const matchQ = !q || String(s.customerName).toLowerCase().includes(q) || String(s.itemName).toLowerCase().includes(q) || String(s.entryBy).toLowerCase().includes(q);
+    const matchFrom = !from || (s.dateISO && s.dateISO >= from);
+    const matchTo = !to || (s.dateISO && s.dateISO <= to);
+    return matchQ && matchFrom && matchTo;
+  });
+}
+
+function renderSalesReport() {
+  const list = getFilteredSales();
+  const tbody = document.getElementById('salesReportBody');
+  if (!list.length) {
+    tbody.innerHTML = '<tr><td colspan="9" class="text-center py-6 text-slate-400">Koi matching sales record nahi mila.</td></tr>';
+    return;
+  }
+  tbody.innerHTML = list.map(s => `<tr class="hover:bg-slate-50">
+    <td class="px-3 py-2 whitespace-nowrap text-xs">${esc(s.dateTime)}</td>
+    <td class="px-3 py-2 font-bold">${esc(s.customerName)}</td>
+    <td class="px-3 py-2">${esc(s.city || '-')}</td>
+    <td class="px-3 py-2">${esc(s.itemName)}</td>
+    <td class="px-3 py-2 text-center font-bold text-purple-700">${s.qty}</td>
+    <td class="px-3 py-2 text-right">${Number(s.rate || 0).toFixed(2)}</td>
+    <td class="px-3 py-2 text-right font-bold">₹${Number(s.total || 0).toFixed(2)}</td>
+    <td class="px-3 py-2 text-xs text-slate-600">${esc(s.remark || '-')}</td>
+    <td class="px-3 py-2 text-xs text-slate-500">${esc(s.entryBy)}</td>
+  </tr>`).join('');
+}
+
+function clearReportFilters() {
+  document.getElementById('repSearch').value = '';
+  document.getElementById('repFromDate').value = '';
+  document.getElementById('repToDate').value = '';
+  renderSalesReport();
+}
+
+function renderAuditLogs() {
+  const tbody = document.getElementById('auditLogsBody');
+  if (!STATE.logs.length) {
+    tbody.innerHTML = '<tr><td colspan="7" class="text-center py-5 text-slate-400">Abhi koi activity log nahi hai.</td></tr>';
+    return;
+  }
+  tbody.innerHTML = STATE.logs.slice(0, 150).map(l => {
+    const color = l.type === 'PLUS' || l.type === 'OPENING' ? 'text-emerald-700' : 'text-rose-600';
+    return `<tr>
+      <td class="px-3 py-2 whitespace-nowrap text-xs">${esc(l.dateTime)}</td>
+      <td class="px-3 py-2 font-semibold">${esc(l.itemName)}</td>
+      <td class="px-3 py-2 text-center font-bold ${color}">${esc(l.type)}</td>
+      <td class="px-3 py-2 text-center font-bold">${l.qty}</td>
+      <td class="px-3 py-2 text-center font-bold">${l.balanceAfter}</td>
+      <td class="px-3 py-2 text-xs">${esc(l.remark)}</td>
+      <td class="px-3 py-2 text-xs text-slate-500">${esc(l.entryBy)}</td>
+    </tr>`;
+  }).join('');
+}
+
+function toggleDisplayMode(show) {
+  document.getElementById('displayModeOverlay').classList.toggle('hidden', !show);
+  if (show) renderDisplayBoard();
+}
+
+function renderDisplayBoard() {
+  const q = document.getElementById('displaySearch').value.trim().toLowerCase();
+  const sorted = [...STATE.skus]
+    .sort((a, b) => String(a.srNo).localeCompare(String(b.srNo), undefined, { numeric: true }))
+    .filter(s => !q || s.itemName.toLowerCase().includes(q) || String(s.srNo).toLowerCase().includes(q));
+  document.getElementById('displayLastSync').textContent = 'Last Synced: ' + nowFormatted();
+  document.getElementById('displayBoardBody').innerHTML = sorted.map(s => {
+    const isOut = s.current <= 0, isLow = s.current > 0 && s.current <= s.minAlert;
+    const status = isOut
+      ? '<span class="px-3 py-1 rounded-full bg-rose-600 text-white text-xs font-bold">OUT OF STOCK</span>'
+      : isLow
+        ? '<span class="px-3 py-1 rounded-full bg-amber-500 text-slate-900 text-xs font-bold">LOW STOCK</span>'
+        : '<span class="px-3 py-1 rounded-full bg-emerald-600 text-white text-xs font-bold">AVAILABLE</span>';
+    return `<tr class="hover:bg-slate-800/60">
+      <td class="px-4 py-3 text-slate-400 font-bold">${esc(s.srNo)}</td>
+      <td class="px-4 py-3 font-bold text-white">${esc(s.itemName)}</td>
+      <td class="px-4 py-3 text-slate-300">${esc(s.category)}</td>
+      <td class="px-4 py-3 text-center font-extrabold text-2xl ${isOut ? 'text-rose-400' : isLow ? 'text-amber-300' : 'text-emerald-400'}">${s.current}</td>
+      <td class="px-4 py-3 text-center">${status}</td>
+    </tr>`;
+  }).join('');
+}
+
+// =========================================================================
+// [ADMIN & EXPORTS]
+// =========================================================================
+function renderAdminUsers() {
+  if (!CURRENT_USER || CURRENT_USER.role !== 'Admin') return;
+  document.getElementById('adminUsersBody').innerHTML = STATE.users.map(u => {
+    const isMe = u.uid === CURRENT_USER.uid;
+    return `<tr>
+      <td class="px-3 py-2 font-bold">${esc(u.name)} ${isMe ? '<span class="text-[10px] bg-blue-100 text-blue-700 px-1.5 py-0.5 rounded">YOU</span>' : ''}</td>
+      <td class="px-3 py-2 text-xs">${esc(u.email)}</td>
+      <td class="px-3 py-2">
+        <select onchange="updateUserField('${u.uid}','role',this.value)" ${isMe ? 'disabled' : ''} class="px-2 py-1 border rounded text-xs font-semibold">
+          <option value="Admin" ${u.role === 'Admin' ? 'selected' : ''}>Admin</option>
+          <option value="Staff" ${u.role === 'Staff' ? 'selected' : ''}>Staff</option>
+          <option value="Viewer" ${u.role === 'Viewer' ? 'selected' : ''}>Viewer</option>
+        </select>
+      </td>
+      <td class="px-3 py-2">
+        <select onchange="updateUserField('${u.uid}','status',this.value)" ${isMe ? 'disabled' : ''} class="px-2 py-1 border rounded text-xs font-semibold">
+          <option value="Active" ${u.status !== 'Inactive' ? 'selected' : ''}>Active</option>
+          <option value="Inactive" ${u.status === 'Inactive' ? 'selected' : ''}>Inactive</option>
+        </select>
+      </td>
+    </tr>`;
+  }).join('');
+}
+
+async function updateUserField(uid, field, value) {
+  try {
+    await apiCall('update_user', { uid, [field]: value });
+    toast('User permission updated!', true);
+    await syncData(false);
+  } catch (err) {
+    toast(err.message, false);
+  }
+}
+
+async function saveSignupLock() {
+  const locked = document.getElementById('toggleSignupLock').checked;
+  try {
+    await apiCall('set_signup_lock', { locked });
+    toast(locked ? 'Public Sign-Up LOCKED!' : 'Public Sign-Up UNLOCKED!', true);
+  } catch (err) {
+    toast(err.message, false);
+  }
+}
+
+function exportStockOnlyExcel() {
+  const rows = STATE.skus.map(s => ({ 'SR NO': s.srNo, 'ITEM NAME': s.itemName, 'Category': s.category, 'Opening': s.opening, 'Total (+)': s.totalIn, 'Total (-)': s.totalOut, 'Remaining Stock': s.current, 'Min Alert': s.minAlert, 'Updated': s.updatedAt }));
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(rows), 'Live_Stock');
+  XLSX.writeFile(wb, `Live_Stock_${todayISO()}.xlsx`);
+}
+
+function exportFilteredSalesExcel() {
+  const list = getFilteredSales();
+  if (!list.length) return toast('Koi sales record nahi hai.', false);
+  const rows = list.map(s => ({ 'Date Time': s.dateTime, 'Customer': s.customerName, 'Mobile': s.mobile, 'City': s.city, 'SR NO': s.srNo, 'Item': s.itemName, 'Qty': s.qty, 'Rate': s.rate, 'Total': s.total, 'Remark': s.remark, 'Entry By': s.entryBy }));
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(rows), 'Customer_Sales');
+  XLSX.writeFile(wb, `Customer_Sales_${todayISO()}.xlsx`);
+}
+
+function exportSingleCustomerExcel(custName) {
+  const list = STATE.sales.filter(s => String(s.customerName).toLowerCase() === custName.toLowerCase());
+  const rows = list.map(s => ({ 'Date Time': s.dateTime, 'Customer': s.customerName, 'Item': s.itemName, 'Qty': s.qty, 'Rate': s.rate, 'Total': s.total, 'Remark': s.remark, 'Entry By': s.entryBy }));
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(rows), 'Customer_History');
+  XLSX.writeFile(wb, `Customer_${custName.replace(/[^a-z0-9]/gi, '_')}_${todayISO()}.xlsx`);
+}
+
+function exportMasterExcel() {
+  const wb = XLSX.utils.book_new();
+  const s1 = STATE.skus.map(s => ({ 'SR NO': s.srNo, 'ITEM NAME': s.itemName, 'Category': s.category, 'Opening': s.opening, 'Total (+)': s.totalIn, 'Total (-)': s.totalOut, 'Remaining Stock': s.current, 'Min Alert': s.minAlert, 'Updated': s.updatedAt }));
+  const s2 = STATE.sales.map(s => ({ 'Date Time': s.dateTime, 'Customer': s.customerName, 'Mobile': s.mobile, 'City': s.city, 'Item': s.itemName, 'Qty': s.qty, 'Rate': s.rate, 'Total': s.total, 'Remark': s.remark, 'Entry By': s.entryBy }));
+  const s3 = STATE.customers.map(c => ({ 'Customer Name': c.name, 'Mobile': c.mobile, 'City': c.city }));
+  const s4 = STATE.logs.map(l => ({ 'Date Time': l.dateTime, 'SKU': l.itemName, 'Type': l.type, 'Qty': l.qty, 'Balance After': l.balanceAfter, 'Remark': l.remark, 'Entry By': l.entryBy }));
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(s1.length ? s1 : [{}]), 'Live_Stock');
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(s2.length ? s2 : [{}]), 'Customer_Sales');
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(s3.length ? s3 : [{}]), 'Customers');
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(s4.length ? s4 : [{}]), 'Stock_Audit_Logs');
+  XLSX.writeFile(wb, `StockFlow_Master_${todayISO()}.xlsx`);
+}
+
+function downloadBulkTemplateExcel() {
+  const sample = (window.STOCKFLOW_PRESET_SKUS || []).slice(0, 10).map(x => ({ 'SR NO': x.srNo, 'ITEM NAME': x.itemName, 'CATEGORY': x.category, 'OPENING STOCK': 100, 'MIN ALERT': x.minAlert, 'RATE': x.rate }));
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(sample), 'Bulk_SKUs_Template');
+  XLSX.writeFile(wb, 'Sample_Bulk_SKU_Upload.xlsx');
+}
+
+function downloadJsonBackup() {
+  const payload = { exportedAt: new Date().toISOString(), exportedBy: CURRENT_USER?.email || 'admin', data: { skus: STATE.skus, customers: STATE.customers, sales: STATE.sales, logs: STATE.logs } };
+  const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = `StockFlow_Cloudflare_Backup_${todayISO()}.json`;
+  a.click();
+  toast('Full JSON Backup download ho gaya!', true);
+}
+
+async function restoreJsonBackup(e) {
+  const file = e.target.files[0];
+  if (!file) return;
+  if (!confirm('Kya aap sure hain? Backup file ka data Cloudflare D1 me restore hoga.')) return;
+  try {
+    const parsed = JSON.parse(await file.text());
+    const res = await apiCall('restore_backup', { data: parsed.data || parsed });
+    toast(res.message, true);
+    await syncData(false);
+  } catch (err) {
+    toast('Restore error: ' + err.message, false);
+  }
+  e.target.value = '';
+}
+
+function switchTab(tabId, btn) {
+  document.querySelectorAll('.tab-panel').forEach(p => p.classList.add('hidden'));
+  document.getElementById(tabId).classList.remove('hidden');
+  document.querySelectorAll('.nav-tab').forEach(b => { b.classList.remove('tab-active'); b.classList.add('tab-inactive'); });
+  btn.classList.remove('tab-inactive');
+  btn.classList.add('tab-active');
+}
+
+function toast(msg, ok = true) {
+  const box = document.getElementById('toastBox');
+  const div = document.createElement('div');
+  div.className = `px-4 py-3 rounded-xl shadow-lg text-xs sm:text-sm font-semibold text-white flex items-center gap-2 ${ok ? 'bg-emerald-600' : 'bg-rose-600'}`;
+  div.innerHTML = `<i class="fa-solid ${ok ? 'fa-circle-check' : 'fa-circle-exclamation'}"></i><span>${esc(msg)}</span>`;
+  box.appendChild(div);
+  setTimeout(() => div.remove(), 4200);
+}
+
+window.addEventListener('DOMContentLoaded', initApp);
+</script>
+</body>
+</html>
